@@ -1,0 +1,52 @@
+name: spark-lab2
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: lab2
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: lab
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+      - ./data:/csv:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "lab", "-d", "lab2"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_DB: lab2
+      CLICKHOUSE_USER: lab
+      CLICKHOUSE_PASSWORD: lab
+    ports:
+      - "127.0.0.1:8124:8123"
+    volumes:
+      - ch_data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--user", "lab", "--password", "lab", "--database", "lab2", "--query", "SELECT 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  spark:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    volumes:
+      - ./jobs:/jobs:ro
+    entrypoint: ["/opt/spark/bin/spark-submit", "--master", "local[2]", "--jars", "/opt/spark/jars/postgresql.jar", "/jobs/etl.py"]
+    command: ["star"]
+
+volumes:
+  pg_data:
+  ch_data:
